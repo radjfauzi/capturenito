@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -17,8 +19,8 @@ namespace CapturenitoSetup
 {
     internal static class SetupApp
     {
-        const string AppName = "Capturenito";
-        const string AppVersion = "1.0.0";
+        public const string AppName = "Capturenito";
+        public const string AppVersion = "1.0.0";
         const string Publisher = "radjfauzi";
         const string ExeName = "Capturenito.exe";
         const string UninstallExeName = "Uninstall.exe";
@@ -27,7 +29,7 @@ namespace CapturenitoSetup
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         const string RepoUrl = "https://github.com/radjfauzi/capturenito";
 
-        public static readonly string InstallDir = Path.Combine(
+        public static readonly string DefaultInstallDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppName);
         static readonly string StartMenuLnk = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.Programs), AppName + ".lnk");
@@ -41,14 +43,19 @@ namespace CapturenitoSetup
         static int Main(string[] args)
         {
             bool silent = false, uninstall = false, startup = false, desktop = false, launch = false;
-            foreach (var raw in args)
+            string customDir = null;
+            for (int i = 0; i < args.Length; i++)
             {
-                var a = raw.Trim().ToLowerInvariant();
+                var raw = args[i].Trim();
+                var a = raw.ToLowerInvariant();
                 if (a == "--silent" || a == "/s" || a == "/silent") silent = true;
                 else if (a == "--uninstall" || a == "/uninstall") uninstall = true;
                 else if (a == "--startup" || a == "/startup") startup = true;
                 else if (a == "--desktop" || a == "/desktop") desktop = true;
                 else if (a == "--launch" || a == "/launch") launch = true;
+                else if ((a == "--dir" || a == "/dir") && i + 1 < args.Length) customDir = args[++i].Trim();
+                else if (a.StartsWith("--dir=")) customDir = raw.Substring(6).Trim();
+                else if (a.StartsWith("/dir=")) customDir = raw.Substring(5).Trim();
             }
 
             try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch { }
@@ -68,7 +75,7 @@ namespace CapturenitoSetup
                 }
                 try
                 {
-                    bool selfDeletePending = PerformUninstall();
+                    string selfDeleteDir = PerformUninstall();
                     if (!silent)
                     {
                         MessageBox.Show(
@@ -77,7 +84,7 @@ namespace CapturenitoSetup
                             MessageBoxButtons.OK,
                             MessageBoxIcon.Information);
                     }
-                    if (selfDeletePending) ScheduleSelfDelete();
+                    if (selfDeleteDir != null) ScheduleSelfDelete(selfDeleteDir);
                     return 0;
                 }
                 catch (Exception ex)
@@ -92,7 +99,7 @@ namespace CapturenitoSetup
             {
                 try
                 {
-                    PerformInstall(startup, desktop, launch);
+                    PerformInstall(customDir, startup, desktop, launch);
                     return 0;
                 }
                 catch
@@ -105,13 +112,14 @@ namespace CapturenitoSetup
             return 0;
         }
 
-        public static void PerformInstall(bool runAtStartup, bool desktopShortcut, bool launchApp)
+        public static void PerformInstall(string installDir, bool runAtStartup, bool desktopShortcut, bool launchApp)
         {
+            string dir = string.IsNullOrEmpty(installDir) ? DefaultInstallDir : installDir.Trim();
             StopRunningInstance();
 
-            Directory.CreateDirectory(InstallDir);
-            string exePath = Path.Combine(InstallDir, ExeName);
-            string uninstPath = Path.Combine(InstallDir, UninstallExeName);
+            Directory.CreateDirectory(dir);
+            string exePath = Path.Combine(dir, ExeName);
+            string uninstPath = Path.Combine(dir, UninstallExeName);
 
             using (var src = Assembly.GetExecutingAssembly().GetManifestResourceStream(ExeName))
             {
@@ -126,8 +134,8 @@ namespace CapturenitoSetup
                 File.Copy(selfPath, uninstPath, true);
 
             const string desc = "Screenshot ala Lightshot yang tidak terlihat saat share screen";
-            CreateShortcut(StartMenuLnk, exePath, InstallDir, desc);
-            if (desktopShortcut) CreateShortcut(DesktopLnk, exePath, InstallDir, desc);
+            CreateShortcut(StartMenuLnk, exePath, dir, desc);
+            if (desktopShortcut) CreateShortcut(DesktopLnk, exePath, dir, desc);
 
             if (runAtStartup)
             {
@@ -142,7 +150,7 @@ namespace CapturenitoSetup
                 uk.SetValue("DisplayName", AppName);
                 uk.SetValue("DisplayVersion", AppVersion);
                 uk.SetValue("Publisher", Publisher);
-                uk.SetValue("InstallLocation", InstallDir);
+                uk.SetValue("InstallLocation", dir);
                 uk.SetValue("DisplayIcon", exePath + ",0");
                 uk.SetValue("UninstallString", "\"" + uninstPath + "\" --uninstall");
                 uk.SetValue("QuietUninstallString", "\"" + uninstPath + "\" --uninstall --silent");
@@ -153,11 +161,36 @@ namespace CapturenitoSetup
             }
 
             if (launchApp)
-                Process.Start(new ProcessStartInfo(exePath) { WorkingDirectory = InstallDir });
+                Process.Start(new ProcessStartInfo(exePath) { WorkingDirectory = dir });
         }
 
-        static bool PerformUninstall()
+        static string ResolveUninstallDir()
         {
+            try
+            {
+                using (var uk = Registry.CurrentUser.OpenSubKey(UninstallKey))
+                {
+                    if (uk != null)
+                    {
+                        var v = uk.GetValue("InstallLocation") as string;
+                        if (!string.IsNullOrEmpty(v)) return v;
+                    }
+                }
+            }
+            catch { }
+
+            string selfName = Path.GetFileName(Application.ExecutablePath);
+            if (string.Equals(selfName, UninstallExeName, StringComparison.OrdinalIgnoreCase))
+            {
+                string selfDir = Path.GetDirectoryName(Application.ExecutablePath);
+                if (!string.IsNullOrEmpty(selfDir)) return selfDir;
+            }
+            return DefaultInstallDir;
+        }
+
+        static string PerformUninstall()
+        {
+            string dir = ResolveUninstallDir();
             StopRunningInstance();
 
             using (var rk = Registry.CurrentUser.OpenSubKey(RunKey, true))
@@ -169,28 +202,28 @@ namespace CapturenitoSetup
             if (File.Exists(StartMenuLnk)) File.Delete(StartMenuLnk);
             if (File.Exists(DesktopLnk)) File.Delete(DesktopLnk);
 
-            string exePath = Path.Combine(InstallDir, ExeName);
-            string uninstPath = Path.Combine(InstallDir, UninstallExeName);
+            string exePath = Path.Combine(dir, ExeName);
+            string uninstPath = Path.Combine(dir, UninstallExeName);
             if (File.Exists(exePath)) File.Delete(exePath);
 
             string selfPath = Path.GetFullPath(Application.ExecutablePath);
             string fullUninst = Path.GetFullPath(uninstPath);
             if (string.Equals(selfPath, fullUninst, StringComparison.OrdinalIgnoreCase))
-                return true;
+                return dir;
 
             if (File.Exists(uninstPath)) File.Delete(uninstPath);
-            if (Directory.Exists(InstallDir) && Directory.GetFileSystemEntries(InstallDir).Length == 0)
-                Directory.Delete(InstallDir, false);
-            return false;
+            if (Directory.Exists(dir) && Directory.GetFileSystemEntries(dir).Length == 0)
+                Directory.Delete(dir, false);
+            return null;
         }
 
-        static void ScheduleSelfDelete()
+        static void ScheduleSelfDelete(string dir)
         {
-            string uninstPath = Path.Combine(InstallDir, UninstallExeName);
+            string uninstPath = Path.Combine(dir, UninstallExeName);
             var psi = new ProcessStartInfo
             {
                 FileName = "cmd.exe",
-                Arguments = "/c ping 127.0.0.1 -n 2 >nul & del /f /q \"" + uninstPath + "\" & rmdir \"" + InstallDir + "\"",
+                Arguments = "/c ping 127.0.0.1 -n 2 >nul & del /f /q \"" + uninstPath + "\" & rmdir \"" + dir + "\"",
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 WindowStyle = ProcessWindowStyle.Hidden
@@ -246,103 +279,283 @@ namespace CapturenitoSetup
 
     internal sealed class SetupForm : Form
     {
+        readonly float s;
+        readonly List<Font> ownedFonts = new List<Font>();
+        readonly TextBox tbDir;
+        readonly Button btnBrowse, btnInstall, btnCancel;
         readonly CheckBox cbStartup, cbDesktop, cbLaunch;
-        readonly Button btnInstall, btnCancel;
 
         public SetupForm()
         {
-            float s;
             using (var g = Graphics.FromHwnd(IntPtr.Zero)) s = g.DpiX / 96f;
-            int maxW = (int)(400 * s);
 
-            Text = "Install Capturenito 1.0.0";
-            Font = new Font("Segoe UI", 9.5f);
+            var accent = Color.FromArgb(0, 103, 192);
+            var accentHover = Color.FromArgb(0, 90, 158);
+            var accentDown = Color.FromArgb(0, 76, 135);
+            var divider = Color.FromArgb(229, 229, 229);
+            var bodyBg = Color.FromArgb(247, 247, 247);
+            var btnBorder = Color.FromArgb(204, 204, 204);
+
+            AutoScaleMode = AutoScaleMode.None;
+            Text = "Install Capturenito " + SetupApp.AppVersion;
+            Font = OwnFont("Segoe UI", 9f, FontStyle.Regular);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterScreen;
             MaximizeBox = false;
             MinimizeBox = false;
-            AutoSize = true;
-            AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            Padding = new Padding((int)(16 * s));
+            BackColor = bodyBg;
+            ClientSize = new Size(S(468), S(350));
 
-            var root = new FlowLayoutPanel
+            // Header
+            var header = new Panel
             {
-                FlowDirection = FlowDirection.TopDown,
-                WrapContents = false,
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink
+                Bounds = new Rectangle(0, 0, S(468), S(76)),
+                BackColor = Color.White
             };
-            Controls.Add(root);
-
-            var title = new Label
+            header.Paint += delegate(object sender, PaintEventArgs e)
             {
-                Text = "Capturenito 1.0.0",
-                Font = new Font("Segoe UI", 13f, FontStyle.Bold),
-                AutoSize = true,
-                Margin = new Padding(0, 0, 0, (int)(4 * s))
+                DrawBadge(e.Graphics, new Rectangle(S(24), S(20), S(36), S(36)), accent);
+                using (var pen = new Pen(divider))
+                    e.Graphics.DrawLine(pen, 0, header.Height - 1, header.Width, header.Height - 1);
             };
-            root.Controls.Add(title);
+            Controls.Add(header);
 
-            var desc = new Label
+            var lblTitle = new Label
             {
-                Text = "Pasang Capturenito — aplikasi screenshot ala Lightshot yang tidak terlihat saat share screen atau recording.",
+                Text = SetupApp.AppName,
+                Font = OwnFont("Segoe UI", 14f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(26, 26, 26),
                 AutoSize = true,
-                MaximumSize = new Size(maxW, 0),
-                Margin = new Padding(0, 0, 0, (int)(10 * s))
+                Location = new Point(S(74), S(16))
             };
-            root.Controls.Add(desc);
+            header.Controls.Add(lblTitle);
 
-            var loc = new Label
+            var lblVer = new Label
             {
-                Text = "Lokasi instalasi:  " + SetupApp.InstallDir,
+                Text = "v" + SetupApp.AppVersion,
+                Font = OwnFont("Segoe UI", 9f, FontStyle.Regular),
+                ForeColor = Color.FromArgb(110, 110, 110),
                 AutoSize = true,
-                MaximumSize = new Size(maxW, 0),
-                ForeColor = Color.FromArgb(80, 80, 80),
-                Margin = new Padding(0, 0, 0, (int)(10 * s))
+                Location = new Point(lblTitle.Left + lblTitle.PreferredWidth + S(6), S(22))
             };
-            root.Controls.Add(loc);
+            header.Controls.Add(lblVer);
 
-            cbStartup = MakeCheck("Jalankan otomatis saat Windows start", true, s);
-            cbDesktop = MakeCheck("Buat shortcut di Desktop", false, s);
-            cbLaunch = MakeCheck("Jalankan Capturenito setelah instalasi selesai", true, s);
-            root.Controls.Add(cbStartup);
-            root.Controls.Add(cbDesktop);
-            root.Controls.Add(cbLaunch);
-
-            var row = new FlowLayoutPanel
+            var lblSub = new Label
             {
-                FlowDirection = FlowDirection.RightToLeft,
-                WrapContents = false,
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                Dock = DockStyle.Fill,
-                Margin = new Padding(0, (int)(14 * s), 0, 0)
+                Text = "Screenshot ringan ala Lightshot — tidak terlihat saat share screen",
+                Font = OwnFont("Segoe UI", 8.75f, FontStyle.Regular),
+                ForeColor = Color.FromArgb(90, 90, 90),
+                AutoSize = false,
+                Bounds = new Rectangle(S(74), S(45), S(370), S(20))
             };
-            btnCancel = MakeButton("Batal", s);
-            btnCancel.DialogResult = DialogResult.Cancel;
-            btnInstall = MakeButton("Install", s);
+            header.Controls.Add(lblSub);
+
+            // Body
+            var body = new Panel
+            {
+                Bounds = new Rectangle(0, S(76), S(468), S(214)),
+                BackColor = bodyBg
+            };
+            Controls.Add(body);
+
+            body.Controls.Add(new Label
+            {
+                Text = "Lokasi instalasi",
+                Font = OwnFont("Segoe UI", 9f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(34, 34, 34),
+                AutoSize = true,
+                Location = new Point(S(24), S(16))
+            });
+
+            tbDir = new TextBox
+            {
+                Text = SetupApp.DefaultInstallDir,
+                ReadOnly = true,
+                TabStop = false,
+                BackColor = Color.White,
+                ForeColor = Color.FromArgb(34, 34, 34),
+                BorderStyle = BorderStyle.FixedSingle,
+                Bounds = new Rectangle(S(24), S(40), S(332), S(25))
+            };
+            body.Controls.Add(tbDir);
+
+            int browseH = Math.Max(S(27), tbDir.Height + S(4));
+            btnBrowse = new Button
+            {
+                Text = "Ubah...",
+                Bounds = new Rectangle(S(364), tbDir.Top - (browseH - tbDir.Height) / 2, S(80), browseH),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.White,
+                ForeColor = Color.FromArgb(26, 26, 26),
+                Cursor = Cursors.Hand
+            };
+            btnBrowse.FlatAppearance.BorderSize = 1;
+            btnBrowse.FlatAppearance.BorderColor = btnBorder;
+            btnBrowse.FlatAppearance.MouseOverBackColor = Color.FromArgb(239, 239, 239);
+            btnBrowse.Click += OnBrowseClick;
+            body.Controls.Add(btnBrowse);
+
+            body.Controls.Add(new Label
+            {
+                Text = "Opsi",
+                Font = OwnFont("Segoe UI", 9f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(34, 34, 34),
+                AutoSize = true,
+                Location = new Point(S(24), S(78))
+            });
+
+            cbStartup = MakeCheck("Jalankan otomatis saat Windows start", true, S(24), S(102));
+            cbDesktop = MakeCheck("Buat shortcut di Desktop", false, S(24), S(128));
+            cbLaunch = MakeCheck("Jalankan Capturenito setelah instalasi selesai", true, S(24), S(154));
+            body.Controls.Add(cbStartup);
+            body.Controls.Add(cbDesktop);
+            body.Controls.Add(cbLaunch);
+
+            body.Controls.Add(new Label
+            {
+                Text = "Shortcut Start Menu & Uninstall otomatis didaftarkan (tanpa hak Admin).",
+                UseMnemonic = false,
+                Font = OwnFont("Segoe UI", 8.25f, FontStyle.Regular),
+                ForeColor = Color.FromArgb(105, 105, 105),
+                AutoSize = false,
+                Bounds = new Rectangle(S(24), S(184), S(420), S(20))
+            });
+
+            // Footer
+            var footer = new Panel
+            {
+                Bounds = new Rectangle(0, S(290), S(468), S(60)),
+                BackColor = Color.White
+            };
+            footer.Paint += delegate(object sender, PaintEventArgs e)
+            {
+                using (var pen = new Pen(divider))
+                    e.Graphics.DrawLine(pen, 0, 0, footer.Width, 0);
+            };
+            Controls.Add(footer);
+
+            btnInstall = new Button
+            {
+                Text = "Install",
+                Font = OwnFont("Segoe UI", 9.25f, FontStyle.Bold),
+                Bounds = new Rectangle(S(246), S(14), S(96), S(32)),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = accent,
+                ForeColor = Color.White,
+                Cursor = Cursors.Hand
+            };
+            btnInstall.FlatAppearance.BorderSize = 0;
+            btnInstall.FlatAppearance.MouseOverBackColor = accentHover;
+            btnInstall.FlatAppearance.MouseDownBackColor = accentDown;
             btnInstall.Click += OnInstallClick;
-            row.Controls.Add(btnCancel);
-            row.Controls.Add(btnInstall);
-            root.Controls.Add(row);
+            footer.Controls.Add(btnInstall);
+
+            btnCancel = new Button
+            {
+                Text = "Batal",
+                Bounds = new Rectangle(S(350), S(14), S(94), S(32)),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.White,
+                ForeColor = Color.FromArgb(26, 26, 26),
+                DialogResult = DialogResult.Cancel,
+                Cursor = Cursors.Hand
+            };
+            btnCancel.FlatAppearance.BorderSize = 1;
+            btnCancel.FlatAppearance.BorderColor = btnBorder;
+            btnCancel.FlatAppearance.MouseOverBackColor = Color.FromArgb(243, 243, 243);
+            footer.Controls.Add(btnCancel);
 
             AcceptButton = btnInstall;
             CancelButton = btnCancel;
+        }
+
+        int S(float v)
+        {
+            return (int)Math.Round(v * s);
+        }
+
+        Font OwnFont(string family, float size, FontStyle style)
+        {
+            var f = new Font(family, size, style);
+            ownedFonts.Add(f);
+            return f;
+        }
+
+        CheckBox MakeCheck(string text, bool checkedByDefault, int x, int y)
+        {
+            return new CheckBox
+            {
+                Text = text,
+                Checked = checkedByDefault,
+                AutoSize = false,
+                Bounds = new Rectangle(x, y, S(420), S(22)),
+                ForeColor = Color.FromArgb(34, 34, 34)
+            };
+        }
+
+        void DrawBadge(Graphics g, Rectangle r, Color bg)
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            int radius = S(8);
+            int d = radius * 2;
+            using (var path = new GraphicsPath())
+            {
+                path.AddArc(r.Left, r.Top, d, d, 180, 90);
+                path.AddArc(r.Right - d, r.Top, d, d, 270, 90);
+                path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+                path.AddArc(r.Left, r.Bottom - d, d, d, 90, 90);
+                path.CloseFigure();
+                using (var br = new SolidBrush(bg))
+                    g.FillPath(br, path);
+            }
+
+            var inner = Rectangle.Inflate(r, -S(9), -S(9));
+            int arm = S(5);
+            using (var pen = new Pen(Color.White, Math.Max(1.8f, 2f * s)))
+            {
+                pen.StartCap = LineCap.Round;
+                pen.EndCap = LineCap.Round;
+                g.DrawLines(pen, new Point[] { new Point(inner.Left, inner.Top + arm), new Point(inner.Left, inner.Top), new Point(inner.Left + arm, inner.Top) });
+                g.DrawLines(pen, new Point[] { new Point(inner.Right - arm, inner.Top), new Point(inner.Right, inner.Top), new Point(inner.Right, inner.Top + arm) });
+                g.DrawLines(pen, new Point[] { new Point(inner.Left, inner.Bottom - arm), new Point(inner.Left, inner.Bottom), new Point(inner.Left + arm, inner.Bottom) });
+                g.DrawLines(pen, new Point[] { new Point(inner.Right - arm, inner.Bottom), new Point(inner.Right, inner.Bottom), new Point(inner.Right, inner.Bottom - arm) });
+            }
+
+            int dot = Math.Max(4, S(4));
+            using (var dotBr = new SolidBrush(Color.White))
+                g.FillEllipse(dotBr, r.Left + (r.Width - dot) / 2f, r.Top + (r.Height - dot) / 2f, dot, dot);
+        }
+
+        void OnBrowseClick(object sender, EventArgs e)
+        {
+            using (var dlg = new FolderBrowserDialog())
+            {
+                dlg.Description = "Pilih folder instalasi Capturenito";
+                dlg.SelectedPath = tbDir.Text;
+                if (dlg.ShowDialog(this) != DialogResult.OK || string.IsNullOrEmpty(dlg.SelectedPath)) return;
+                string sel = dlg.SelectedPath.TrimEnd('\\', '/');
+                string leaf = Path.GetFileName(sel);
+                if (!string.Equals(leaf, SetupApp.AppName, StringComparison.OrdinalIgnoreCase))
+                    sel = Path.Combine(sel, SetupApp.AppName);
+                tbDir.Text = sel;
+            }
         }
 
         void OnInstallClick(object sender, EventArgs e)
         {
             btnInstall.Enabled = false;
             btnCancel.Enabled = false;
+            btnBrowse.Enabled = false;
             Cursor = Cursors.WaitCursor;
             try
             {
                 bool launch = cbLaunch.Checked;
-                SetupApp.PerformInstall(cbStartup.Checked, cbDesktop.Checked, launch);
+                string dir = tbDir.Text;
+                SetupApp.PerformInstall(dir, cbStartup.Checked, cbDesktop.Checked, launch);
                 if (!launch)
                 {
                     MessageBox.Show(
-                        "Capturenito berhasil dipasang di:\n" + SetupApp.InstallDir,
+                        "Capturenito berhasil dipasang di:\n" + dir,
                         "Install Capturenito",
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Information);
@@ -353,32 +566,17 @@ namespace CapturenitoSetup
             {
                 btnInstall.Enabled = true;
                 btnCancel.Enabled = true;
+                btnBrowse.Enabled = true;
                 Cursor = Cursors.Default;
                 MessageBox.Show("Instalasi gagal: " + ex.Message, "Install Capturenito", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
-        static CheckBox MakeCheck(string text, bool checkedByDefault, float s)
+        protected override void OnFormClosed(FormClosedEventArgs e)
         {
-            return new CheckBox
-            {
-                Text = text,
-                AutoSize = true,
-                Checked = checkedByDefault,
-                Margin = new Padding(0, (int)(3 * s), 0, (int)(3 * s))
-            };
-        }
-
-        static Button MakeButton(string text, float s)
-        {
-            return new Button
-            {
-                Text = text,
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                Padding = new Padding((int)(10 * s), (int)(3 * s), (int)(10 * s), (int)(3 * s)),
-                UseVisualStyleBackColor = true
-            };
+            base.OnFormClosed(e);
+            foreach (var f in ownedFonts) f.Dispose();
+            ownedFonts.Clear();
         }
     }
 }
