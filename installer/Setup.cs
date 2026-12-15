@@ -12,15 +12,15 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Capturenito Setup")]
 [assembly: AssemblyProduct("Capturenito")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyFileVersion("1.0.1.0")]
 
 namespace CapturenitoSetup
 {
     internal static class SetupApp
     {
         public const string AppName = "Capturenito";
-        public const string AppVersion = "1.0.0";
+        public const string AppVersion = "1.0.1";
         const string Publisher = "radjfauzi";
         const string ExeName = "Capturenito.exe";
         const string UninstallExeName = "Uninstall.exe";
