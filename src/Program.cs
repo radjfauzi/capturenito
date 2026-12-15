@@ -1,18 +1,24 @@
 using System;
+using System.Reflection;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace Incogtino
+[assembly: AssemblyTitle("Capturenito")]
+[assembly: AssemblyProduct("Capturenito")]
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.0.0.0")]
+
+namespace Capturenito
 {
     internal static class Program
     {
-        public const string MutexName = @"Local\IncogtinoCapture.Instance";
-        public const string ShowEventName = @"Local\IncogtinoCapture.ShowPanel";
-        public const string ExitEventName = @"Local\IncogtinoCapture.Exit";
+        public const string MutexName = @"Local\Capturenito.Instance";
+        public const string ShowEventName = @"Local\Capturenito.ShowPanel";
+        public const string ExitEventName = @"Local\Capturenito.Exit";
 
         /// <summary>
-        /// IncogtinoCapture.exe          start (or, if already running, open the panel)
-        /// IncogtinoCapture.exe --exit   stop the running instance
+        /// Capturenito.exe          start (or, if already running, open the panel)
+        /// Capturenito.exe --exit   stop the running instance
         /// </summary>
         [STAThread]
         static void Main(string[] args)

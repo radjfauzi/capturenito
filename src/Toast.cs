@@ -2,7 +2,7 @@ using System;
 using System.Drawing;
 using System.Windows.Forms;
 
-namespace Incogtino
+namespace Capturenito
 {
     /// <summary>Small notification in the bottom-right corner. Invisible to screen capture.</summary>
     internal sealed class Toast : Form

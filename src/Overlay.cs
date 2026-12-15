@@ -6,7 +6,7 @@ using System.Drawing.Imaging;
 using System.Drawing.Text;
 using System.Windows.Forms;
 
-namespace Incogtino
+namespace Capturenito
 {
     internal enum Tool { None, Pen, Line, Arrow, Rect, Marker, Text }
 
@@ -261,7 +261,7 @@ namespace Incogtino
             KeyPreview = true;
             Cursor = Cursors.Default;
             BackColor = Color.Black;
-            Text = "Incogtino Capture";
+            Text = "Capturenito";
             DoubleBuffered = false;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.Opaque, true);
             Bounds = virtualScreen;

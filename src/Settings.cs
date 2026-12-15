@@ -5,22 +5,22 @@ using System.Text;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-namespace Incogtino
+namespace Capturenito
 {
     internal sealed class Settings
     {
         public static readonly string Dir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "IncogtinoCapture");
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Capturenito");
         public static readonly string FilePath = Path.Combine(Dir, "settings.ini");
 
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-        const string RunValue = "IncogtinoCapture";
+        const string RunValue = "Capturenito";
 
         public List<string> Hotkeys = new List<string> { "PrintScreen", "Ctrl+Alt+X" };
         public List<string> QuickCopyHotkeys = new List<string> { "Ctrl+Alt+C" };
         public List<string> QuickSaveHotkeys = new List<string> { "Ctrl+Alt+S" };
         public string SaveFolder = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Incogtino");
+            Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Capturenito");
         public string ImageFormat = "png";
 
         public bool IsJpeg { get { return ImageFormat == "jpg" || ImageFormat == "jpeg"; } }
@@ -104,8 +104,8 @@ namespace Incogtino
         {
             Directory.CreateDirectory(Dir);
             var sb = new StringBuilder();
-            sb.AppendLine("; Incogtino Capture settings");
-            sb.AppendLine("; Setelah diubah, buka panel (jalankan IncogtinoCapture.exe lagi) lalu klik \"Muat ulang pengaturan\".");
+            sb.AppendLine("; Capturenito settings");
+            sb.AppendLine("; Setelah diubah, buka panel (jalankan Capturenito.exe lagi) lalu klik \"Muat ulang pengaturan\".");
             sb.AppendLine(";");
             sb.AppendLine("; Hotkeys: pisahkan dengan koma. Modifier: Ctrl, Alt, Shift, Win. Contoh: PrintScreen, Ctrl+Alt+X, Ctrl+Shift+F1");
             sb.AppendLine("Hotkeys=" + string.Join(", ", Hotkeys.ToArray()));

@@ -4,7 +4,7 @@ using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
 
-namespace Incogtino
+namespace Capturenito
 {
     /// <summary>Small control panel (opened by running the exe again). Invisible to screen capture.</summary>
     internal sealed class PanelForm : Form
@@ -17,7 +17,7 @@ namespace Incogtino
             float s = Native.UiScale;
             int maxW = (int)(440 * s);
 
-            Text = "Incogtino Capture";
+            Text = "Capturenito";
             Font = new Font("Segoe UI", 9f);
             FormBorderStyle = FormBorderStyle.FixedToolWindow;
             ShowInTaskbar = false;

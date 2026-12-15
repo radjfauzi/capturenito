@@ -7,7 +7,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace Incogtino
+namespace Capturenito
 {
     /// <summary>Shared clipboard copy and file saving for both overlay and quick capture.</summary>
     internal static class CaptureOutput
@@ -138,7 +138,7 @@ namespace Incogtino
             if (AnyHotkeyRegistered)
             {
                 var lines = new List<string>();
-                lines.Add("Incogtino Capture aktif (tidak terlihat saat share screen).");
+                lines.Add("Capturenito aktif (tidak terlihat saat share screen).");
                 if (Settings.Hotkeys.Count > 0)
                     lines.Add("Tekan " + string.Join(" / ", Settings.Hotkeys.ToArray()) + " untuk capture.");
                 var quickParts = new List<string>();
@@ -148,7 +148,7 @@ namespace Incogtino
                     quickParts.Add("Simpan: " + string.Join(" / ", Settings.QuickSaveHotkeys.ToArray()));
                 if (quickParts.Count > 0)
                     lines.Add("Quick capture (tanpa overlay): " + string.Join("  |  ", quickParts.ToArray()) + ".");
-                lines.Add("Jalankan IncogtinoCapture.exe lagi untuk membuka panel.");
+                lines.Add("Jalankan Capturenito.exe lagi untuk membuka panel.");
 
                 string msg = string.Join("\n", lines.ToArray());
                 if (UsesPrintScreen && Settings.PrintScreenOpensSnipping)
